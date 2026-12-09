@@ -73,3 +73,20 @@ Une implementation locale est acceptable. Les services suivants sont facultatifs
 ## Licence des donnees
 
 Chaque equipe doit verifier la licence des jeux de donnees externes utilises et l'indiquer dans sa presentation. Le dossier `data/sample-claim` est synthetique et fourni uniquement pour la demonstration.
+
+---
+
+## Prototype équipe `team-01`
+
+- **Documentation technique** : [docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md)
+- **Guide de soutenance** : [docs/PRESENTATION_GUIDE.md](docs/PRESENTATION_GUIDE.md)
+- **Exemple de décision généré** : [results/example-decision.json](results/example-decision.json)
+
+### Commandes de lancement rapide
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -e . --no-deps
+.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\python.exe -m vericlaim.cli
+.\.venv\Scripts\uvicorn.exe vericlaim.api:app --reload
+```

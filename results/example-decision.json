@@ -1,0 +1,21 @@
+{
+  "claim_id": "CLM-SYN-001",
+  "decision": "covered",
+  "route": "automatic",
+  "fraud_score": 0.05,
+  "fraud_signals": [
+    "Aucune incoherence temporelle ou financiere detectee."
+  ],
+  "eligible_amount_eur": 1550.0,
+  "citations": [
+    "ev-form-incident-date",
+    "ev-pdf-estimate-amount",
+    "ev-contract-c-01",
+    "ev-contract-c-05",
+    "C-01",
+    "C-05"
+  ],
+  "confidence": 0.97,
+  "needs_human_review": false,
+  "explanation": "Sinistre collision couvert et coherent. Indemnisation nette : 1550 EUR (devis 1850 EUR - franchise 300 EUR)."
+}
