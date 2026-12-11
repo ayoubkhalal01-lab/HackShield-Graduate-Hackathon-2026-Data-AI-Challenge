@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 import json
 import math
 from pathlib import Path
+import tempfile
 import time
 from typing import Any
 
@@ -129,7 +130,224 @@ def build_perturbed_cases() -> list[EvaluationCase]:
         expected_high_fraud=True,
     )
 
-    return [out_of_dates, high_deductible, missing_estimate, fraud_case]
+    fixture_dir = Path(tempfile.gettempdir()) / "vericlaim_perturbed_fixtures"
+    fixture_dir.mkdir(parents=True, exist_ok=True)
+
+    devis_date_valid = fixture_dir / "devis-date-valid.txt"
+    devis_date_valid.write_text(
+        "Reference: DEV-DATE-1\nDate du devis: 2026-11-18\nZone: cote gauche\nMontant total TTC: 1400 EUR\n",
+        encoding="utf-8",
+    )
+    devis_date_early = fixture_dir / "devis-date-early.txt"
+    devis_date_early.write_text(
+        "Reference: DEV-DATE-2\nDate du devis: 2026-11-10\nZone: cote gauche\nMontant total TTC: 1450 EUR\n",
+        encoding="utf-8",
+    )
+
+    # 5. Multiple estimates with contradictory dates (one post-incident, one pre-incident) -> human_review
+    multi_estimate_dates = EvaluationCase(
+        dossier=NormalizedClaimDossier(
+            claim_id="CLM-PERT-005",
+            domain="auto",
+            incident_date="2026-11-17",
+            incident_type="collision",
+            incident_description="Collision avec deux devis aux dates contradictoires.",
+            estimated_amount_eur=1400.0,
+            policy=NormalizedPolicy(
+                policy_id="POL-PERT-005",
+                effective_from="2026-01-01",
+                effective_to="2026-12-31",
+                coverages=("collision_damage",),
+                deductible_eur=300.0,
+            ),
+            attachments=(
+                left_svg,
+                ClassifiedAttachment(
+                    modality="pdf",
+                    path=devis_date_valid.resolve(),
+                    declared_ref="devis-date-valid.txt",
+                ),
+                ClassifiedAttachment(
+                    modality="pdf",
+                    path=devis_date_early.resolve(),
+                    declared_ref="devis-date-early.txt",
+                ),
+            ),
+        ),
+        expected_decision="undetermined",
+        expected_route="human_review",
+        expected_high_fraud=False,
+    )
+
+    devis_amt_low = fixture_dir / "devis-amt-low.txt"
+    devis_amt_low.write_text(
+        "Reference: DEV-AMT-1\nDate du devis: 2026-11-18\nZone: cote gauche\nMontant total TTC: 1400 EUR\n",
+        encoding="utf-8",
+    )
+    devis_amt_high = fixture_dir / "devis-amt-high.txt"
+    devis_amt_high.write_text(
+        "Reference: DEV-AMT-2\nDate du devis: 2026-11-19\nZone: cote gauche\nMontant total TTC: 3200 EUR\n",
+        encoding="utf-8",
+    )
+
+    # 6. Multiple estimates with contradictory amounts (>30% gap) -> fraud_review
+    multi_estimate_amounts = EvaluationCase(
+        dossier=NormalizedClaimDossier(
+            claim_id="CLM-PERT-006",
+            domain="auto",
+            incident_date="2026-11-17",
+            incident_type="collision",
+            incident_description="Collision avec deux devis aux montants contradictoires.",
+            estimated_amount_eur=1400.0,
+            policy=NormalizedPolicy(
+                policy_id="POL-PERT-006",
+                effective_from="2026-01-01",
+                effective_to="2026-12-31",
+                coverages=("collision_damage",),
+                deductible_eur=300.0,
+            ),
+            attachments=(
+                left_svg,
+                ClassifiedAttachment(
+                    modality="pdf",
+                    path=devis_amt_low.resolve(),
+                    declared_ref="devis-amt-low.txt",
+                ),
+                ClassifiedAttachment(
+                    modality="pdf",
+                    path=devis_amt_high.resolve(),
+                    declared_ref="devis-amt-high.txt",
+                ),
+            ),
+        ),
+        expected_decision="undetermined",
+        expected_route="fraud_review",
+        expected_high_fraud=True,
+    )
+
+    dup_svg_a = fixture_dir / "photo-dup-a.svg"
+    dup_svg_b = fixture_dir / "photo-dup-b.svg"
+    left_svg_bytes = left_svg.path.read_bytes()
+    dup_svg_a.write_bytes(left_svg_bytes)
+    dup_svg_b.write_bytes(left_svg_bytes)
+
+    # 7. Binary-identical attachments under different filenames (suspicion only) -> human_review
+    duplicate_attachments = EvaluationCase(
+        dossier=NormalizedClaimDossier(
+            claim_id="CLM-PERT-007",
+            domain="auto",
+            incident_date="2026-11-17",
+            incident_type="collision",
+            incident_description="Collision avec pieces jointes binaires dupliquees.",
+            estimated_amount_eur=1850.0,
+            policy=NormalizedPolicy(
+                policy_id="POL-PERT-007",
+                effective_from="2026-01-01",
+                effective_to="2026-12-31",
+                coverages=("collision_damage",),
+                deductible_eur=300.0,
+            ),
+            attachments=(
+                ClassifiedAttachment(
+                    modality="image",
+                    path=dup_svg_a.resolve(),
+                    declared_ref="photo-dup-a.svg",
+                ),
+                ClassifiedAttachment(
+                    modality="image",
+                    path=dup_svg_b.resolve(),
+                    declared_ref="photo-dup-b.svg",
+                ),
+                estimate_txt,
+            ),
+        ),
+        expected_decision="undetermined",
+        expected_route="human_review",
+        expected_high_fraud=False,
+    )
+
+    # 8. Claim declared before incident date -> human_review
+    declared_before_incident = EvaluationCase(
+        dossier=NormalizedClaimDossier(
+            claim_id="CLM-PERT-008",
+            domain="auto",
+            incident_date="2026-11-17",
+            incident_type="collision",
+            incident_description="Sinistre declare avant sa date de survenance.",
+            estimated_amount_eur=1850.0,
+            policy=NormalizedPolicy(
+                policy_id="POL-PERT-008",
+                effective_from="2026-01-01",
+                effective_to="2026-12-31",
+                coverages=("collision_damage",),
+                deductible_eur=300.0,
+            ),
+            attachments=(left_svg, estimate_txt),
+            declared_at="2026-11-15T10:00:00Z",
+        ),
+        expected_decision="undetermined",
+        expected_route="human_review",
+        expected_high_fraud=False,
+    )
+
+    # 9. Single estimate dated before incident (amount consistent) -> human_review
+    estimate_before_incident = EvaluationCase(
+        dossier=NormalizedClaimDossier(
+            claim_id="CLM-PERT-009",
+            domain="auto",
+            incident_date="2026-12-01",
+            incident_type="collision",
+            incident_description="Collision avec devis etabli avant la date du sinistre.",
+            estimated_amount_eur=1850.0,
+            policy=NormalizedPolicy(
+                policy_id="POL-PERT-009",
+                effective_from="2026-01-01",
+                effective_to="2026-12-31",
+                coverages=("collision_damage",),
+                deductible_eur=300.0,
+            ),
+            attachments=(left_svg, estimate_txt),
+        ),
+        expected_decision="undetermined",
+        expected_route="human_review",
+        expected_high_fraud=False,
+    )
+
+    # 10. Discrepancy > 30% between declared amount and estimate (date consistent) -> human_review
+    amount_discrepancy = EvaluationCase(
+        dossier=NormalizedClaimDossier(
+            claim_id="CLM-PERT-010",
+            domain="auto",
+            incident_date="2026-11-17",
+            incident_type="collision",
+            incident_description="Collision avec ecart superieur a 30 pourcent entre montant declare et devis.",
+            estimated_amount_eur=3000.0,
+            policy=NormalizedPolicy(
+                policy_id="POL-PERT-010",
+                effective_from="2026-01-01",
+                effective_to="2026-12-31",
+                coverages=("collision_damage",),
+                deductible_eur=300.0,
+            ),
+            attachments=(left_svg, estimate_txt),
+        ),
+        expected_decision="undetermined",
+        expected_route="human_review",
+        expected_high_fraud=False,
+    )
+
+    return [
+        out_of_dates,
+        high_deductible,
+        missing_estimate,
+        fraud_case,
+        multi_estimate_dates,
+        multi_estimate_amounts,
+        duplicate_attachments,
+        declared_before_incident,
+        estimate_before_incident,
+        amount_discrepancy,
+    ]
 
 
 def _percentile(values: list[float], q: float) -> float:
@@ -203,6 +421,8 @@ def run_evaluation_suite(include_perturbed: bool = True) -> dict[str, Any]:
                     "expected_decision": case.expected_decision,
                     "route": result.route,
                     "expected_route": case.expected_route,
+                    "fraud_risk": result.fraud_risk,
+                    "expected_high_fraud": case.expected_high_fraud,
                     "fraud_score": store.fraud.score,
                     "latency_ms": round(elapsed_ms, 3),
                 }

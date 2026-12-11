@@ -37,6 +37,7 @@ class NormalizedPolicy:
     effective_to: str | None
     coverages: tuple[str, ...]
     deductible_eur: float
+    coverage_limit_eur: float | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,31 @@ def _classify_attachment(raw_entry: str | dict[str, Any], base_dir: Path) -> Cla
     return ClassifiedAttachment(modality=modality, path=resolved, declared_ref=raw_path)
 
 
+def _parse_optional_limit(raw_limit: Any) -> float | None:
+    if raw_limit is None:
+        return None
+    if isinstance(raw_limit, bool) or not isinstance(raw_limit, (int, float)) or raw_limit < 0:
+        raise IntakeError("Invalid 'coverage_limit_eur' in policy.")
+    return float(raw_limit)
+
+
+def _parse_deductible(raw_deductible: Any) -> float:
+    if isinstance(raw_deductible, bool) or not isinstance(raw_deductible, (int, float)):
+        raise IntakeError("Invalid 'deductible_eur' in policy.")
+    return float(raw_deductible)
+
+
+def _normalize_coverages(raw_cov: Any) -> tuple[str, ...]:
+    if raw_cov is None:
+        return ()
+    if isinstance(raw_cov, str):
+        stripped = raw_cov.strip()
+        return (stripped,) if stripped else ()
+    if isinstance(raw_cov, list):
+        return tuple(str(item).strip() for item in raw_cov if isinstance(item, str) and item.strip())
+    raise IntakeError("Policy 'coverage' must be a string or list of strings.")
+
+
 def normalize_claim_dict(
     raw_claim: dict[str, Any],
     base_dir: Path,
@@ -127,14 +153,13 @@ def normalize_claim_dict(
     # Policy resolution: either embedded (sample-claim) or looked up by policy_id (synthetic-dataset)
     if isinstance(raw_claim.get("policy"), dict):
         p = raw_claim["policy"]
-        cov = p.get("coverage", [])
-        coverages = (cov,) if isinstance(cov, str) else tuple(cov)
         policy = NormalizedPolicy(
             policy_id=str(p.get("policy_id", "POL-UNKNOWN")),
             effective_from=p.get("effective_from"),
             effective_to=p.get("effective_to"),
-            coverages=coverages,
-            deductible_eur=float(p.get("deductible_eur", 0)),
+            coverages=_normalize_coverages(p.get("coverage")),
+            deductible_eur=_parse_deductible(p.get("deductible_eur", 0)),
+            coverage_limit_eur=_parse_optional_limit(p.get("coverage_limit_eur")),
         )
     elif isinstance(raw_claim.get("policy_id"), str) and policy_lookup:
         pid = raw_claim["policy_id"]
@@ -145,8 +170,9 @@ def normalize_claim_dict(
             policy_id=pid,
             effective_from=p.get("effective_from"),
             effective_to=p.get("effective_to"),
-            coverages=tuple(p.get("coverage", [])),
-            deductible_eur=float(p.get("deductible_eur", 0)),
+            coverages=_normalize_coverages(p.get("coverage")),
+            deductible_eur=_parse_deductible(p.get("deductible_eur", 0)),
+            coverage_limit_eur=_parse_optional_limit(p.get("coverage_limit_eur")),
         )
     else:
         raise IntakeError("Claim must include 'policy' object or valid 'policy_id'.")
@@ -173,13 +199,24 @@ def normalize_claim_dict(
     )
 
 
+def _read_json_file(path: Path) -> Any:
+    """Read and parse a UTF-8 JSON file, raising IntakeError on I/O or decode failure."""
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise IntakeError(
+            f"Unable to read or parse JSON file {path.name}: {exc}",
+            details={"path": str(path), "error": type(exc).__name__},
+        ) from exc
+
+
 def load_sample_claim(claim_dir: Path) -> NormalizedClaimDossier:
     """Load and normalize a standalone claim directory containing claim.json."""
     claim_file = claim_dir / "claim.json"
     if not claim_file.exists():
         raise IntakeError(f"Missing claim.json in {claim_dir}.")
-    with claim_file.open("r", encoding="utf-8") as handle:
-        raw = json.load(handle)
+    raw = _read_json_file(claim_file)
     return normalize_claim_dict(raw, claim_dir)
 
 
@@ -190,10 +227,15 @@ def load_synthetic_dataset(dataset_dir: Path) -> list[NormalizedClaimDossier]:
     if not claims_file.exists() or not policies_file.exists():
         raise IntakeError(f"Missing claims.json or policies.json in {dataset_dir}.")
 
-    with claims_file.open("r", encoding="utf-8") as handle:
-        raw_claims = json.load(handle)
-    with policies_file.open("r", encoding="utf-8") as handle:
-        raw_policies = json.load(handle)
+    raw_claims = _read_json_file(claims_file)
+    raw_policies = _read_json_file(policies_file)
+    if not isinstance(raw_claims, list) or not isinstance(raw_policies, list):
+        raise IntakeError("claims.json and policies.json must contain JSON arrays.")
 
-    policy_lookup = {p["policy_id"]: p for p in raw_policies}
+    policy_lookup: dict[str, dict[str, Any]] = {}
+    for policy in raw_policies:
+        if not isinstance(policy, dict) or not isinstance(policy.get("policy_id"), str):
+            raise IntakeError("Each entry in policies.json must be an object with 'policy_id'.")
+        policy_lookup[policy["policy_id"]] = policy
+
     return [normalize_claim_dict(item, dataset_dir, policy_lookup) for item in raw_claims]

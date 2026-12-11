@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VeriClaim — Arbitrage &amp; Audit de Sinistres</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">VC</span>
+        <div>
+          <h1>VeriClaim</h1>
+          <p class="subtitle">Arbitrage explicable, détection de fraude &amp; Audit Trail</p>
+        </div>
+      </div>
+      <nav class="nav-tabs" role="tablist" aria-label="Navigation principale">
+        <button id="tab-dashboard" class="nav-tab active" role="tab" aria-selected="true" data-view="view-dashboard">Tableau de bord</button>
+        <button id="tab-submit" class="nav-tab" role="tab" aria-selected="false" data-view="view-submit">Déposer un sinistre</button>
+        <button id="tab-detail" class="nav-tab" role="tab" aria-selected="false" data-view="view-detail">Résultat &amp; Audit</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div id="global-banner" class="banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- VIEW 1: DASHBOARD -->
+    <section id="view-dashboard" class="view active" role="tabpanel" aria-labelledby="tab-dashboard">
+      <div class="section-header">
+        <div>
+          <h2>Vue globale des dossiers</h2>
+          <p class="muted">Données en temps réel issues de l'API FastAPI (aucune donnée fictive).</p>
+        </div>
+        <div class="actions-row">
+          <button id="btn-refresh-claims" class="btn btn-secondary" type="button">Actualiser</button>
+          <button id="btn-run-eval" class="btn btn-primary" type="button">Évaluation 14 cas</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" aria-label="Indicateurs clés">
+        <article class="kpi-card">
+          <span class="kpi-label">Total dossiers</span>
+          <strong id="kpi-total" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card kpi-covered">
+          <span class="kpi-label">Couverts</span>
+          <strong id="kpi-covered" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card kpi-human">
+          <span class="kpi-label">Revue humaine</span>
+          <strong id="kpi-human" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card kpi-fraud">
+          <span class="kpi-label">Revue fraude</span>
+          <strong id="kpi-fraud" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card kpi-not-covered">
+          <span class="kpi-label">Non couverts</span>
+          <strong id="kpi-not-covered" class="kpi-value">0</strong>
+        </article>
+      </div>
+
+      <section id="eval-panel" class="card hidden" aria-label="Rapport d'évaluation">
+        <div class="card-header">
+          <h3>Métriques d'évaluation mesurées</h3>
+          <button id="btn-close-eval" class="btn btn-ghost" type="button" aria-label="Fermer le rapport">Fermer</button>
+        </div>
+        <div id="eval-metrics" class="eval-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h3>Dossiers disponibles</h3>
+          <span id="claims-count-label" class="muted">0 dossier</span>
+        </div>
+        <div class="table-wrap">
+          <table class="claims-table">
+            <thead>
+              <tr>
+                <th>Claim ID</th>
+                <th>Source</th>
+                <th>Statut</th>
+                <th>Décision</th>
+                <th>Route</th>
+                <th>Score fraude</th>
+                <th>Indemnisation</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="claims-tbody">
+              <tr><td colspan="8" class="empty-cell">Chargement des dossiers…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- VIEW 2: SUBMIT CLAIM -->
+    <section id="view-submit" class="view hidden" role="tabpanel" aria-labelledby="tab-submit">
+      <div class="section-header">
+        <div>
+          <h2>Dépôt d'un nouveau sinistre</h2>
+          <p class="muted">Les pièces jointes sont analysées par le pipeline réel (extraction, fraude, arbitrage aveugle).</p>
+        </div>
+      </div>
+
+      <form id="submit-claim-form" class="card form-layout" novalidate>
+        <fieldset class="form-section">
+          <legend>1. Informations du sinistre</legend>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-claim-id">Identifiant sinistre *</label>
+              <input id="f-claim-id" name="claim_id" type="text" required value="CLM-WEB-001" />
+            </div>
+            <div class="field">
+              <label for="f-incident-date">Date du sinistre *</label>
+              <input id="f-incident-date" name="incident_date" type="date" required value="2026-11-17" />
+            </div>
+            <div class="field">
+              <label for="f-incident-type">Type de sinistre *</label>
+              <select id="f-incident-type" name="incident_type">
+                <option value="collision">Collision</option>
+                <option value="theft">Vol (Theft)</option>
+                <option value="glass">Bris de glace (Glass)</option>
+                <option value="third_party_liability">Responsabilité civile</option>
+                <option value="mechanical_failure">Panne mécanique</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f-amount">Montant estimé déclaré (EUR) *</label>
+              <input id="f-amount" name="estimated_amount_eur" type="number" min="0" step="0.01" required value="1400" />
+            </div>
+            <div class="field">
+              <label for="f-declared-at">Date de déclaration (optionnel)</label>
+              <input id="f-declared-at" name="declared_at" type="date" />
+            </div>
+            <div class="field field-full">
+              <label for="f-description">Description du sinistre *</label>
+              <textarea id="f-description" name="description" rows="2" required>Choc avant gauche sur parking.</textarea>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>2. Police d'assurance</legend>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-policy-id">Identifiant police *</label>
+              <input id="f-policy-id" name="policy_id" type="text" required value="POL-WEB-001" />
+            </div>
+            <div class="field">
+              <label for="f-eff-from">Début de validité *</label>
+              <input id="f-eff-from" name="effective_from" type="date" required value="2026-01-01" />
+            </div>
+            <div class="field">
+              <label for="f-eff-to">Fin de validité *</label>
+              <input id="f-eff-to" name="effective_to" type="date" required value="2026-12-31" />
+            </div>
+            <div class="field">
+              <label for="f-deductible">Franchise (EUR) *</label>
+              <input id="f-deductible" name="deductible_eur" type="number" min="0" step="0.01" required value="300" />
+            </div>
+            <div class="field">
+              <label for="f-limit">Plafond de garantie (EUR, optionnel)</label>
+              <input id="f-limit" name="coverage_limit_eur" type="number" min="0" step="0.01" placeholder="Illimité si vide" />
+            </div>
+            <div class="field field-full">
+              <span class="field-label">Garanties souscrites *</span>
+              <div class="checkbox-group">
+                <label><input type="checkbox" name="coverage" value="collision_damage" checked /> collision_damage</label>
+                <label><input type="checkbox" name="coverage" value="theft" /> theft</label>
+                <label><input type="checkbox" name="coverage" value="glass" /> glass</label>
+                <label><input type="checkbox" name="coverage" value="third_party_liability" /> third_party_liability</label>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>3. Pièces justificatives (PDF, Images, Devis texte)</legend>
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Zone de dépôt de fichiers">
+            <p><strong>Glissez-déposez vos fichiers ici</strong> ou cliquez pour parcourir</p>
+            <p class="muted">Formats autorisés : PDF, PNG, JPG, JPEG, WEBP, SVG, TXT, MD (max 10 Mo / fichier)</p>
+            <input id="f-files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.svg,.txt,.md" class="sr-only" />
+          </div>
+          <ul id="file-preview-list" class="file-list" aria-live="polite"></ul>
+        </fieldset>
+
+        <div class="form-actions">
+          <button id="btn-submit-claim" class="btn btn-primary" type="submit">Soumettre et arbitrer le dossier</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- VIEW 3: CLAIM DETAIL & AUDIT TRAIL -->
+    <section id="view-detail" class="view hidden" role="tabpanel" aria-labelledby="tab-detail">
+      <div id="detail-empty" class="card empty-state">
+        <h2>Aucun dossier sélectionné</h2>
+        <p class="muted">Évaluez un dossier depuis le Tableau de bord ou déposez un nouveau sinistre pour consulter son arbitrage et son Audit Trail.</p>
+      </div>
+
+      <div id="detail-content" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2 id="det-claim-id">—</h2>
+            <p id="det-trace-line" class="muted">Trace ID : —</p>
+          </div>
+          <div class="badges-row">
+            <span id="det-decision-badge" class="badge">—</span>
+            <span id="det-route-badge" class="badge">—</span>
+          </div>
+        </div>
+
+        <div class="detail-metrics-grid">
+          <article class="card metric-box">
+            <span class="kpi-label">Montant indemnisable</span>
+            <strong id="det-payout" class="metric-big">—</strong>
+          </article>
+          <article class="card metric-box">
+            <span class="kpi-label">Score de fraude</span>
+            <strong id="det-fraud-score" class="metric-big">—</strong>
+            <div class="progress-track"><div id="det-fraud-bar" class="progress-fill progress-fraud"></div></div>
+          </article>
+          <article class="card metric-box">
+            <span class="kpi-label">Confiance opérationnelle</span>
+            <strong id="det-confidence" class="metric-big">—</strong>
+            <div class="progress-track"><div id="det-conf-bar" class="progress-fill progress-conf"></div></div>
+          </article>
+        </div>
+
+        <div class="two-col-grid">
+          <section class="card">
+            <h3>Justification &amp; Citations</h3>
+            <p id="det-rationale" class="rationale-box"></p>
+            <h4>Citations et clauses applicables</h4>
+            <div id="det-citations" class="chip-list"></div>
+          </section>
+
+          <section class="card">
+            <h3>Signaux de fraude explicables</h3>
+            <ul id="det-signals" class="signal-list"></ul>
+          </section>
+        </div>
+
+        <section class="card">
+          <h3>Preuves extraites (EvidenceStore)</h3>
+          <div class="table-wrap">
+            <table class="claims-table">
+              <thead>
+                <tr>
+                  <th>Evidence ID</th>
+                  <th>Type</th>
+                  <th>Référence source</th>
+                  <th>Confiance</th>
+                  <th>Observation</th>
+                </tr>
+              </thead>
+              <tbody id="det-evidences"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="two-col-grid">
+          <section class="card">
+            <h3>Lettre de décision générée</h3>
+            <pre id="det-letter" class="letter-box"></pre>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h3>Audit Trail chronologique</h3>
+              <span id="det-audit-count" class="muted">0 événement</span>
+            </div>
+            <ol id="det-audit-timeline" class="timeline"></ol>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

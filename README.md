@@ -76,17 +76,46 @@ Chaque equipe doit verifier la licence des jeux de donnees externes utilises et 
 
 ---
 
-## Prototype équipe `team-01`
+## Prototype équipe `team-01` (VeriClaim / HackShield)
 
 - **Documentation technique** : [docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md)
 - **Guide de soutenance** : [docs/PRESENTATION_GUIDE.md](docs/PRESENTATION_GUIDE.md)
 - **Exemple de décision généré** : [results/example-decision.json](results/example-decision.json)
 
-### Commandes de lancement rapide
+### Architecture réelle
+- **Intake & normalisation** (`src/vericlaim/intake.py`) : validation stricte des entrées et classification des pièces jointes.
+- **Agents spécialistes** (`src/vericlaim/agents/`) : formulaire, devis PDF (natif PyMuPDF + OCR local RapidOCR) / texte, images (SVG + raster Pillow/OpenCV + EXIF non sensible), et clauses contractuelles.
+- **Moteur d'analyse & fraude** (`src/vericlaim/analysis.py`) : cohérence inter-modale et score de fraude explicable (`[RULE_ID] [+delta] [Qualification]`).
+- **Orchestrateur & validation** (`src/vericlaim/orchestrator.py`, `src/vericlaim/validation.py`) : génération de l'`EvidenceStore` validé contre `contracts/evidence-store.schema.json`.
+- **Arbitre aveugle** (`src/vericlaim/referee.py`) : lit uniquement l'`EvidenceStore` (sans accès disque), applique l'arbre de priorité et vérifie toutes les citations.
+- **Audit Trail** (`src/vericlaim/audit.py`) : journal chronologique UTC corrélé par `trace_id` sans chemins absolus ni données sensibles.
+- **API FastAPI & Dashboard** (`src/vericlaim/api.py`, `src/vericlaim/static/`) : interface web HTML5/CSS3/JS servie en *same-origin*.
+
+### Commandes d'installation et de lancement
 ```powershell
+# 1. Créer et activer l'environnement virtuel (Python 3.12)
+py -3.12 -m venv .venv
+
+# 2. Installer les dépendances runtime et le package en mode éditable
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
-.\.venv\Scripts\pytest.exe -v
+
+# 3. Exécuter la suite complète de tests (124 tests)
+.\.venv\Scripts\python.exe -m pytest -v
+
+# 4. Exécuter la démonstration CLI
 .\.venv\Scripts\python.exe -m vericlaim.cli
-.\.venv\Scripts\uvicorn.exe vericlaim.api:app --reload
+
+# 5. Lancer le serveur FastAPI + Dashboard
+.\.venv\Scripts\python.exe -m uvicorn vericlaim.api:app --reload
 ```
+
+### Dashboard & Endpoints API principaux
+- **Dashboard Web** : `http://127.0.0.1:8000/` ou `http://127.0.0.1:8000/dashboard`
+- `GET /health` : état du service.
+- `GET /claims` : liste des dossiers (`CLM-DEMO-001`, `CLM-SYN-001..004` et dossiers soumis en session).
+- `GET /claims/demo` et `GET /claims/{claim_id}/evaluate` : évaluation d'un dossier avec header HTTP `X-Trace-Id`.
+- `POST /claims/evaluate` : évaluation d'un payload JSON sur `data/sample-claim` (header `X-Trace-Id`).
+- `POST /claims/submit` : dépôt d'un nouveau dossier avec pièces jointes encodées en Base64 (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`, `.txt`, `.md` ; max 10 Mo/fichier, 25 Mo/dossier ; stockage temporaire isolé nettoyé après traitement) ; retourne `claim_id`, `evidence_store`, `decision`, `letter` et `trace_id`.
+- `GET /audit/{trace_id}` : restitution chronologique de l'Audit Trail pour un `trace_id`.
+- `GET /evaluation/report` : rapport d'évaluation complet sur les 14 cas (4 officiels + 10 perturbés).

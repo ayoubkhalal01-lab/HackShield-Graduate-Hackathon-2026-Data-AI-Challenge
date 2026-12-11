@@ -40,8 +40,14 @@ class CitationValidationError(VeriClaimValidationError):
 
 def load_official_schema(schema_path: Path = EVIDENCE_STORE_SCHEMA_PATH) -> dict[str, Any]:
     """Load the official EvidenceStore JSON Schema from disk."""
-    with schema_path.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    try:
+        with schema_path.open("r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ContractValidationError(
+            f"Unable to read or parse schema file {schema_path.name}: {exc}",
+            details={"path": str(schema_path), "error": type(exc).__name__},
+        ) from exc
 
 
 def validate_evidence_store(
