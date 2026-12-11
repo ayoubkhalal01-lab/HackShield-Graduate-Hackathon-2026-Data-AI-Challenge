@@ -13,6 +13,10 @@
 - [ ] presentation de 5 a 8 minutes ;
 - [x] aucune donnee personnelle ni secret dans le depot.
 
+## Livrables de soumission
+- [Rapport technique final (PDF)](submission/HackShield_Final_Report.pdf)
+- [Guide et script de démonstration](submission/DEMO_SCRIPT.md)
+
 ## Format de demonstration
 
 1. Presenter le dossier entrant.

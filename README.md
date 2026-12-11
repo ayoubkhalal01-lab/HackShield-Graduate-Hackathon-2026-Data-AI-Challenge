@@ -79,6 +79,8 @@ Chaque equipe doit verifier la licence des jeux de donnees externes utilises et 
 ## Prototype équipe `team-01` (VeriClaim / HackShield)
 
 - **Documentation technique** : [docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md)
+- **Rapport PDF final** : [submission/HackShield_Final_Report.pdf](submission/HackShield_Final_Report.pdf)
+- **Script & guide de démonstration** : [submission/DEMO_SCRIPT.md](submission/DEMO_SCRIPT.md)
 - **Guide de soutenance** : [docs/PRESENTATION_GUIDE.md](docs/PRESENTATION_GUIDE.md)
 - **Exemple de décision généré** : [results/example-decision.json](results/example-decision.json)
 
